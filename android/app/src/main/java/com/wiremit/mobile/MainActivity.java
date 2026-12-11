@@ -1,4 +1,4 @@
-package com.wiremit.moblie.wiremit;
+package com.wiremit.mobile;
 
 import io.flutter.embedding.android.FlutterActivity;
 
