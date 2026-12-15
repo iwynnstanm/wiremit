@@ -1,0 +1,39 @@
+{
+  "customer": {
+    "id": "cust_001",
+    "fullName": "W Mazambani",
+    "firstName": "Winston",
+    "initials": "WM",
+    "phoneMasked": "+263 77 *** 4567",
+    "kycStatus": "not_started"
+  },
+  "balance": {
+    "currency": "USD",
+    "amount": 1240.50,
+    "updatedLabel": "Updated just now"
+  },
+  "card": {
+    "id": "card_4417",
+    "brand": "Wiremit Visa",
+    "last4": "4417",
+    "maskedPan": "•••• •••• •••• 4417",
+    "fullPan": "4532 8910 3301 4417",
+    "expiry": "08/29",
+    "cvv": "842",
+    "status": "Active",
+    "inWallet": false,
+    "walletName": null,
+    "contactlessEnabled": true,
+    "onlinePaymentsEnabled": true
+  },
+  "activities": [
+    {
+      "id": "act_1",
+      "title": "John Doe.",
+      "timestamp": "Today, 08:12",
+      "amount": 100.00,
+      "currency": "USD",
+      "status": "pending"
+    }
+  ]
+}
