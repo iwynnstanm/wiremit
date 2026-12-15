@@ -32,7 +32,7 @@ class AssetSeedRepository implements WiremitRepository {
     final cardJson = json['card'] as Map<String, dynamic>;
     final rawActs = (json['activities'] as List<dynamic>).cast<Map<String, dynamic>>();
 
-    final activities = List<ActivityItem>.generate(10, (i) {
+    final activities = List<ActivityItem>.generate(1000, (i) {
       if (i < rawActs.length) {
         final a = rawActs[i];
         return ActivityItem(
