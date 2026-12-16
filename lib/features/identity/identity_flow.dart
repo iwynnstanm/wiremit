@@ -42,11 +42,42 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
     }
   }
 
+  Future<bool> _showPrePermissionExplanation() async {
+    final c = context.wmColors;
+    final proceed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: c.surface,
+        title: Text(
+          'Camera access for ID capture',
+          style: WmTypography.heading.copyWith(color: c.textPrimary),
+        ),
+        content: Text(
+          'We use your camera to photograph your identity document. Photos are encrypted on your device and deleted once submitted.',
+          style: WmTypography.body.copyWith(color: c.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Not now'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+    return proceed ?? false;
+  }
+
   Future<void> _requestCameraAndCapture() async {
     if (_busy) return;
     setState(() {
       _busy = true;
       _error = null;
+      _permanentlyDenied = false;
     });
 
     try {
@@ -60,14 +91,13 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
         setState(() {
           _savedPath = path;
           _statusNote = 'Placeholder capture saved (no camera on simulator)';
-          _permanentlyDenied = false;
         });
         return;
       }
 
-      PermissionStatus status;
+      PermissionStatus currentStatus;
       try {
-        status = await Permission.camera.request();
+        currentStatus = await Permission.camera.status;
       } catch (_) {
         final path = await widget.vault.encryptAndSave(
           Uint8List.fromList(List.generate(64, (i) => i)),
@@ -77,16 +107,39 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
         setState(() {
           _savedPath = path;
           _statusNote = 'Fallback capture saved';
-          _permanentlyDenied = false;
         });
         return;
       }
 
+      if (currentStatus.isPermanentlyDenied) {
+        if (!mounted) return;
+        setState(() {
+          _permanentlyDenied = true;
+          _error =
+          'Camera access is permanently denied. Open system settings to enable it.';
+        });
+        return;
+      }
+
+      if (!currentStatus.isGranted && !currentStatus.isLimited) {
+        final shouldAsk = await _showPrePermissionExplanation();
+        if (!shouldAsk) {
+          if (!mounted) return;
+          setState(() {
+            _error =
+            'Camera permission was not requested. Allow access or upload a file.';
+          });
+          return;
+        }
+      }
+
+      final status = await Permission.camera.request();
       if (status.isPermanentlyDenied) {
         if (!mounted) return;
         setState(() {
           _permanentlyDenied = true;
-          _error = 'Camera access is permanently denied. Enable it in system settings.';
+          _error =
+          'Camera access is permanently denied. Open system settings to enable it.';
         });
         return;
       }
@@ -95,7 +148,8 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
         if (!mounted) return;
         setState(() {
           _permanentlyDenied = false;
-          _error = 'Camera permission denied. Allow camera access or upload a file.';
+          _error =
+          'Camera permission denied. Allow camera access or upload a file.';
         });
         return;
       }
@@ -123,6 +177,7 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
     setState(() {
       _busy = true;
       _error = null;
+      _permanentlyDenied = false;
     });
 
     try {
@@ -151,7 +206,6 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
         _savedPath = path;
         _statusNote = '${f.name} encrypted & ready';
         _error = null;
-        _permanentlyDenied = false;
       });
     } finally {
       if (mounted) {
@@ -160,12 +214,33 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
     }
   }
 
+  Widget _neutralTipPill(BuildContext context, String label) {
+    final c = context.wmColors;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: WmSpacing.sm,
+        vertical: WmSpacing.xxs,
+      ),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(WmRadius.pill),
+        border: Border.all(color: c.border),
+      ),
+      child: Text(
+        label,
+        style: WmTypography.caption.copyWith(color: c.textSecondary),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.wmColors;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Verify identity', style: WmTypography.heading)),
+      appBar: AppBar(
+        title: const Text('Verify identity', style: WmTypography.heading),
+      ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(WmSpacing.screenPadding),
         child: Column(
@@ -215,18 +290,21 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
               ),
             ),
             const SizedBox(height: WmSpacing.sm),
-            const Wrap(
+            Wrap(
               spacing: WmSpacing.xs,
               runSpacing: WmSpacing.xs,
               children: [
-                WmStatusChip(label: 'No glare', status: WmStatusType.paidOrActive),
-                WmStatusChip(label: 'All corners visible', status: WmStatusType.paidOrActive),
-                WmStatusChip(label: 'In focus', status: WmStatusType.paidOrActive),
+                _neutralTipPill(context, 'No glare'),
+                _neutralTipPill(context, 'All corners visible'),
+                _neutralTipPill(context, 'In focus'),
               ],
             ),
             if (_error != null) ...[
               const SizedBox(height: WmSpacing.sm),
-              Text(_error!, style: WmTypography.caption.copyWith(color: c.error)),
+              Text(
+                _error!,
+                style: WmTypography.caption.copyWith(color: c.error),
+              ),
             ],
             if (_permanentlyDenied) ...[
               const SizedBox(height: WmSpacing.xs),
@@ -238,12 +316,23 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
             ],
             const SizedBox(height: WmSpacing.lg),
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
-                  child: WmButton(
-                    label: 'Upload a file',
-                    variant: WmButtonVariant.secondary,
-                    onPressed: _busy ? null : _pickFile,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      WmButton(
+                        label: 'Upload a file',
+                        variant: WmButtonVariant.secondary,
+                        onPressed: _busy ? null : _pickFile,
+                      ),
+                      const SizedBox(height: WmSpacing.xxs),
+                      Text(
+                        'JPG, PNG or PDF, up to 5 MB',
+                        style: WmTypography.caption.copyWith(color: c.textSecondary),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(width: WmSpacing.sm),
@@ -263,6 +352,13 @@ class _IdentityDocumentScreenState extends State<IdentityDocumentScreen> {
                   ? null
                   : () => widget.onNext(_docType, _savedPath!),
             ),
+            if (_savedPath == null) ...[
+              const SizedBox(height: WmSpacing.xxs),
+              Text(
+                'Capture or upload your document to continue',
+                style: WmTypography.caption.copyWith(color: c.textSecondary),
+              ),
+            ],
           ],
         ),
       ),
@@ -473,7 +569,9 @@ class LivenessFailedScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.wmColors;
     return Scaffold(
-      appBar: AppBar(title: const Text('Liveness failed', style: WmTypography.heading)),
+      appBar: AppBar(
+        title: const Text('Liveness failed', style: WmTypography.heading),
+      ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(WmSpacing.screenPadding),
         child: Column(
@@ -539,7 +637,9 @@ class _IdentityReviewScreenState extends State<IdentityReviewScreen> {
   Widget build(BuildContext context) {
     final c = context.wmColors;
     return Scaffold(
-      appBar: AppBar(title: const Text('Check your photos', style: WmTypography.heading)),
+      appBar: AppBar(
+        title: const Text('Check your photos', style: WmTypography.heading),
+      ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(WmSpacing.screenPadding),
         child: Column(

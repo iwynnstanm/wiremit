@@ -57,6 +57,12 @@ class WmButton extends StatelessWidget {
 
     switch (variant) {
       case WmButtonVariant.primary:
+        final disabledFg = Theme.of(context).brightness == Brightness.dark
+            ? const Color(0xFF94A39D)
+            : const Color(0xFF52635B);
+        final disabledBg = Theme.of(context).brightness == Brightness.dark
+            ? const Color(0xFF1F2B25)
+            : const Color(0xFFE3EAE6);
         return SizedBox(
           width: double.infinity,
           height: 52,
@@ -64,15 +70,20 @@ class WmButton extends StatelessWidget {
             onPressed: effectiveCallback,
             style: ButtonStyle(
               backgroundColor: WidgetStateProperty.resolveWith((states) {
-                if (states.contains(WidgetState.disabled)) return c.border;
+                if (states.contains(WidgetState.disabled)) return disabledBg;
                 if (states.contains(WidgetState.pressed)) return c.primaryPressed;
                 return c.primary;
               }),
-              foregroundColor: WidgetStateProperty.all(
-                Theme.of(context).brightness == Brightness.dark ? const Color(0xFF071A10) : Colors.white,
-              ),
+              foregroundColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.disabled)) return disabledFg;
+                return Theme.of(context).brightness == Brightness.dark
+                    ? const Color(0xFF071A10)
+                    : Colors.white;
+              }),
               shape: WidgetStateProperty.all(
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(WmRadius.pill)),
+                RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(WmRadius.pill),
+                ),
               ),
             ),
             child: child,
@@ -87,7 +98,9 @@ class WmButton extends StatelessWidget {
             style: OutlinedButton.styleFrom(
               foregroundColor: c.textPrimary,
               side: BorderSide(color: c.border, width: 1.5),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(WmRadius.pill)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(WmRadius.pill),
+              ),
             ),
             child: child,
           ),
@@ -108,7 +121,7 @@ class WmButton extends StatelessWidget {
 /// Platform-aware Wallet button adhering to Apple Wallet & Google Wallet guidelines
 class WmWalletButton extends StatelessWidget {
   final VoidCallback? onPressed;
-  final bool? forceAppleStyle; // Exposed for Component gallery testing
+  final bool? forceAppleStyle;
 
   const WmWalletButton({
     super.key,
@@ -148,12 +161,17 @@ class WmWalletButton extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
-                _isApple ? Icons.account_balance_wallet_rounded : Icons.wallet_rounded,
+                _isApple
+                    ? Icons.account_balance_wallet_rounded
+                    : Icons.wallet_rounded,
                 size: 22,
                 color: Colors.white,
               ),
               const SizedBox(width: WmSpacing.xs),
-              Text(label, style: WmTypography.button.copyWith(color: Colors.white)),
+              Text(
+                label,
+                style: WmTypography.button.copyWith(color: Colors.white),
+              ),
             ],
           ),
         ),
@@ -219,7 +237,10 @@ class WmStatusChip extends StatelessWidget {
     return Semantics(
       label: 'Status: $label',
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: WmSpacing.sm, vertical: WmSpacing.xxs),
+        padding: const EdgeInsets.symmetric(
+          horizontal: WmSpacing.sm,
+          vertical: WmSpacing.xxs,
+        ),
         decoration: BoxDecoration(
           color: tone.withValues(alpha: 0.14),
           borderRadius: BorderRadius.circular(WmRadius.pill),
@@ -379,8 +400,14 @@ class WmListRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: WmTypography.body.copyWith(color: c.textPrimary)),
-                    Text(subtitle, style: WmTypography.caption.copyWith(color: c.textSecondary)),
+                    Text(
+                      title,
+                      style: WmTypography.body.copyWith(color: c.textPrimary),
+                    ),
+                    Text(
+                      subtitle,
+                      style: WmTypography.caption.copyWith(color: c.textSecondary),
+                    ),
                   ],
                 ),
               ),
@@ -505,14 +532,16 @@ class _WmCodeInputState extends State<WmCodeInput> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('One-time verification code', style: WmTypography.caption.copyWith(color: c.textSecondary)),
+        Text(
+          'One-time verification code',
+          style: WmTypography.caption.copyWith(color: c.textSecondary),
+        ),
         const SizedBox(height: WmSpacing.xs),
         GestureDetector(
           onTap: () => _focusNode.requestFocus(),
           child: Stack(
             alignment: Alignment.center,
             children: [
-              // Hidden accessible text field handling keyboard & autofill
               Opacity(
                 opacity: 0.01,
                 child: TextField(
@@ -540,7 +569,9 @@ class _WmCodeInputState extends State<WmCodeInput> {
                   return Expanded(
                     child: Container(
                       height: 52,
-                      margin: EdgeInsets.only(right: i == widget.length - 1 ? 0 : WmSpacing.xs),
+                      margin: EdgeInsets.only(
+                        right: i == widget.length - 1 ? 0 : WmSpacing.xs,
+                      ),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: c.surface,
@@ -626,13 +657,16 @@ class WmCameraFrame extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: WmSpacing.md),
+        const SizedBox(height: WmSpacing.sm),
         Semantics(
           liveRegion: true,
           child: Text(
             instruction,
             textAlign: TextAlign.center,
-            style: WmTypography.title.copyWith(color: c.textPrimary),
+            style: WmTypography.body.copyWith(
+              color: c.textPrimary,
+              fontWeight: FontWeight.w500,
+            ),
           ),
         ),
       ],
@@ -663,7 +697,9 @@ class WmStepIndicator extends StatelessWidget {
               duration: WmMotion.resolve(context),
               curve: WmMotion.curve,
               height: 4,
-              margin: EdgeInsets.only(right: index == totalSteps - 1 ? 0 : WmSpacing.xs),
+              margin: EdgeInsets.only(
+                right: index == totalSteps - 1 ? 0 : WmSpacing.xs,
+              ),
               decoration: BoxDecoration(
                 color: active ? c.primary : c.border,
                 borderRadius: BorderRadius.circular(WmRadius.pill),
