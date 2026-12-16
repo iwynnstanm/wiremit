@@ -28,21 +28,19 @@ class CardWalletController extends ChangeNotifier {
   String? get authError => _authError;
   bool get processing => _processing;
 
-  Future<bool> revealWithAuth({bool skipPromptInTest = false}) async {
+  Future<bool> revealWithAuth() async {
     _authError = null;
-    var ok = skipPromptInTest;
-    if (!ok) {
-      try {
-        ok = await _auth.authenticate(
-          localizedReason: 'Confirm your identity to view card details',
-          options: const AuthenticationOptions(
-            biometricOnly: false,
-            stickyAuth: true,
-          ),
-        );
-      } catch (_) {
-        ok = false;
-      }
+    var ok = false;
+    try {
+      ok = await _auth.authenticate(
+        localizedReason: 'Confirm your identity to view card details',
+        options: const AuthenticationOptions(
+          biometricOnly: false,
+          stickyAuth: true,
+        ),
+      );
+    } catch (_) {
+      ok = false;
     }
     if (!ok) {
       _authError = 'Authentication failed or was cancelled.';
@@ -91,7 +89,8 @@ class CardWalletController extends ChangeNotifier {
     required bool forceIneligible,
   }) async {
     if (forceIneligible) {
-      _failureReason = 'This card is not eligible for digital wallet provisioning.';
+      _failureReason =
+      'This card is not eligible for digital wallet provisioning.';
       notifyListeners();
       return false;
     }
@@ -136,7 +135,6 @@ class CardDetailsScreen extends StatelessWidget {
   final CardWalletController controller;
   final ValueChanged<WiremitCardModel> onUpdateCard;
   final VoidCallback onStartAddToWallet;
-  final bool allowTestAuthBypass;
 
   const CardDetailsScreen({
     super.key,
@@ -145,7 +143,6 @@ class CardDetailsScreen extends StatelessWidget {
     required this.controller,
     required this.onUpdateCard,
     required this.onStartAddToWallet,
-    this.allowTestAuthBypass = false,
   });
 
   String _defaultInWalletLabel() {
@@ -218,9 +215,7 @@ class CardDetailsScreen extends StatelessWidget {
                           if (controller.revealed) {
                             controller.hideDetails();
                           } else {
-                            controller.revealWithAuth(
-                              skipPromptInTest: allowTestAuthBypass,
-                            );
+                            controller.revealWithAuth();
                           }
                         },
                       ),
@@ -324,15 +319,20 @@ class _WalletConfirmScreenState extends State<WalletConfirmScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.wmColors;
-    final walletName = (!kIsWeb && Platform.isIOS) ? 'Apple Wallet' : 'Google Wallet';
-
+    final walletName =
+    (!kIsWeb && Platform.isIOS) ? 'Apple Wallet' : 'Google Wallet';
 
     return AnimatedBuilder(
       animation: widget.controller,
       builder: (context, _) {
         if (widget.controller.failureReason != null) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Wallet provisioning', style: WmTypography.heading,),),
+            appBar: AppBar(
+              title: const Text(
+                'Wallet provisioning',
+                style: WmTypography.heading,
+              ),
+            ),
             body: Padding(
               padding: const EdgeInsets.all(WmSpacing.screenPadding),
               child: Column(
@@ -458,7 +458,9 @@ class CardAddedScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.wmColors;
     return Scaffold(
-      appBar: AppBar(title: const Text('Card added', style: WmTypography.heading),),
+      appBar: AppBar(
+        title: const Text('Card added', style: WmTypography.heading),
+      ),
       body: Padding(
         padding: const EdgeInsets.all(WmSpacing.screenPadding),
         child: Column(
