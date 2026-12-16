@@ -1,9 +1,9 @@
 {
   "customer": {
     "id": "cust_001",
-    "fullName": "W Mazambani",
-    "firstName": "Winston",
-    "initials": "WM",
+    "fullName": "R Moyo",
+    "firstName": "Rudo",
+    "initials": "RM",
     "phoneMasked": "+263 77 *** 4567",
     "kycStatus": "not_started"
   },
@@ -29,7 +29,7 @@
   "activities": [
     {
       "id": "act_1",
-      "title": "John Doe.",
+      "title": "Tariro M",
       "timestamp": "Today, 08:12",
       "amount": 100.00,
       "currency": "USD",

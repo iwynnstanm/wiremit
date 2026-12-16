@@ -1,17 +1,24 @@
+import 'dart:io' show Platform;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:wm_ui/wm_ui.dart';
 import '../../core/formatters.dart';
 import '../../domain/models.dart';
+
+enum DashboardNavTab { home, cards, activity, profile }
 
 class DashboardScreen extends StatelessWidget {
   final bool loading;
   final String? error;
   final DashboardSnapshot? snapshot;
   final bool hideBalance;
+  final DashboardNavTab activeTab;
+  final ValueChanged<DashboardNavTab> onSelectTab;
   final VoidCallback onRefresh;
   final VoidCallback onToggleHideBalance;
   final VoidCallback onStartKyc;
   final VoidCallback onOpenCard;
+  final VoidCallback? onSeeAllActivity;
   final VoidCallback onOpenGallery;
   final VoidCallback onOpenSettings;
 
@@ -21,13 +28,30 @@ class DashboardScreen extends StatelessWidget {
     required this.error,
     required this.snapshot,
     required this.hideBalance,
+    this.activeTab = DashboardNavTab.home,
+    this.onSelectTab = _noopTab,
     required this.onRefresh,
     required this.onToggleHideBalance,
     required this.onStartKyc,
     required this.onOpenCard,
+    this.onSeeAllActivity,
     required this.onOpenGallery,
     required this.onOpenSettings,
   });
+
+  static void _noopTab(DashboardNavTab _) {}
+
+  String _timeGreeting(DateTime now) {
+    final hour = now.hour;
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
+  }
+
+  String _defaultInWalletLabel() {
+    if (!kIsWeb && Platform.isIOS) return 'In Apple Wallet';
+    return 'In Google Wallet';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -109,7 +133,7 @@ class DashboardScreen extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Good morning',
+                                  _timeGreeting(DateTime.now()),
                                   style: WmTypography.caption.copyWith(color: c.textSecondary),
                                 ),
                                 Text(
@@ -229,7 +253,7 @@ class DashboardScreen extends StatelessWidget {
                         onTap: onOpenCard,
                         trailing: WmStatusChip(
                           label: snap.card.inWallet
-                              ? (snap.card.walletLabel ?? 'In wallet')
+                              ? (snap.card.walletLabel ?? _defaultInWalletLabel())
                               : 'Not in wallet',
                           status: snap.card.inWallet
                               ? WmStatusType.paidOrActive
@@ -237,9 +261,21 @@ class DashboardScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: WmSpacing.lg),
-                      Text(
-                        'Recent activity',
-                        style: WmTypography.heading.copyWith(color: c.textPrimary),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Recent activity',
+                            style: WmTypography.heading.copyWith(color: c.textPrimary),
+                          ),
+                          if (onSeeAllActivity != null)
+                            WmButton(
+                              key: const Key('see_all_activity_btn'),
+                              label: 'See all',
+                              variant: WmButtonVariant.text,
+                              onPressed: onSeeAllActivity,
+                            ),
+                        ],
                       ),
                       const SizedBox(height: WmSpacing.xs),
                     ],
@@ -276,7 +312,9 @@ class DashboardScreen extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Text(
-                              WmFormatters.formatCurrency(
+                              hideBalance
+                                  ? '••••'
+                                  : WmFormatters.formatCurrency(
                                 item.amount,
                                 currency: item.currency,
                               ),
@@ -297,6 +335,35 @@ class DashboardScreen extends StatelessWidget {
               ),
           ],
         ),
+      ),
+      bottomNavigationBar: NavigationBar(
+        key: const Key('dashboard_bottom_nav'),
+        selectedIndex: activeTab.index,
+        backgroundColor: c.surface,
+        indicatorColor: c.primary.withValues(alpha: 0.14),
+        onDestinationSelected: (idx) => onSelectTab(DashboardNavTab.values[idx]),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.credit_card_outlined),
+            selectedIcon: Icon(Icons.credit_card),
+            label: 'Cards',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            selectedIcon: Icon(Icons.receipt_long),
+            label: 'Activity',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person),
+            label: 'Profile',
+          ),
+        ],
       ),
     );
   }

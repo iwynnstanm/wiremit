@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wm_ui/wm_ui.dart';
+import 'core/formatters.dart';
 import 'data/seed_repository.dart';
 import 'domain/models.dart';
 import 'features/card/card_wallet_flow.dart';
@@ -88,7 +89,8 @@ class _WiremitAppState extends State<WiremitApp> with WidgetsBindingObserver {
     try {
       final priorKyc = _snapshot?.customer.kycStatus;
       final priorCard = _snapshot?.card;
-      final data = await _repo.loadDashboard(simulateError: _flags.forceDashboardError);
+      final data =
+      await _repo.loadDashboard(simulateError: _flags.forceDashboardError);
       setState(() {
         _snapshot = DashboardSnapshot(
           customer: data.customer.copyWith(kycStatus: priorKyc),
@@ -119,6 +121,65 @@ class _WiremitAppState extends State<WiremitApp> with WidgetsBindingObserver {
     setState(() => _hideBalance = next);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_prefHideBal, next);
+  }
+
+  void _openSeeAllActivity() {
+    final snap = _snapshot;
+    if (snap == null) return;
+    _navKey.currentState?.push(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          appBar: AppBar(
+            title: const Text('All activity', style: WmTypography.heading),
+          ),
+          body: ListView.builder(
+            itemExtent: 72,
+            padding: const EdgeInsets.all(WmSpacing.screenPadding),
+            itemCount: snap.activities.length,
+            itemBuilder: (context, index) {
+              final item = snap.activities[index];
+              final kind = switch (item.status) {
+                'pending' => WmStatusType.pending,
+                'failed' => WmStatusType.failed,
+                'cancelled' => WmStatusType.cancelled,
+                _ => WmStatusType.paidOrActive,
+              };
+              final statusLabel = switch (item.status) {
+                'pending' => 'Pending',
+                'failed' => 'Failed',
+                'cancelled' => 'Cancelled',
+                _ => 'Paid',
+              };
+              return WmListRow(
+                title: item.title,
+                subtitle: item.timestamp,
+                leadingIcon: Icons.receipt_long_outlined,
+                onTap: () {},
+                trailing: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      _hideBalance
+                          ? '••••'
+                          : WmFormatters.formatCurrency(
+                        item.amount,
+                        currency: item.currency,
+                      ),
+                      style: WmTypography.body.copyWith(
+                        fontWeight: FontWeight.w500,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    WmStatusChip(label: statusLabel, status: kind),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
   }
 
   void _openCardFlow() {
@@ -154,6 +215,9 @@ class _WiremitAppState extends State<WiremitApp> with WidgetsBindingObserver {
     final walletName = (!kIsWeb && Platform.isIOS)
         ? 'Apple Wallet'
         : 'Google Wallet';
+    final chipLabel = (!kIsWeb && Platform.isIOS)
+        ? 'In Apple Wallet'
+        : 'In Google Wallet';
     _navKey.currentState?.push(
       MaterialPageRoute(
         builder: (_) => WalletConfirmScreen(
@@ -165,7 +229,7 @@ class _WiremitAppState extends State<WiremitApp> with WidgetsBindingObserver {
           onAddedSuccess: () {
             final addedCard = snap.card.copyWith(
               inWallet: true,
-              walletLabel: walletName,
+              walletLabel: chipLabel,
             );
             setState(() {
               _snapshot = DashboardSnapshot(
@@ -288,6 +352,7 @@ class _WiremitAppState extends State<WiremitApp> with WidgetsBindingObserver {
         onToggleHideBalance: _toggleHideBalance,
         onStartKyc: _openIdentityFlow,
         onOpenCard: _openCardFlow,
+        onSeeAllActivity: _openSeeAllActivity,
         onOpenGallery: () => _navKey.currentState?.push(
           MaterialPageRoute(
             builder: (_) => ComponentGalleryScreen(
@@ -309,3 +374,113 @@ class _WiremitAppState extends State<WiremitApp> with WidgetsBindingObserver {
     );
   }
 }
+
+class _AllActivityScreen extends StatefulWidget {
+  final List<ActivityItem> activities;
+  final bool hideBalance;
+
+  const _AllActivityScreen({
+    required this.activities,
+    required this.hideBalance,
+  });
+
+  @override
+  State<_AllActivityScreen> createState() => _AllActivityScreenState();
+}
+
+class _AllActivityScreenState extends State<_AllActivityScreen> {
+  String _filter = 'all';
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.wmColors;
+    final filtered = _filter == 'all'
+        ? widget.activities
+        : widget.activities.where((a) => a.status == _filter).toList();
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('All activity', style: WmTypography.heading),
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: WmSpacing.screenPadding,
+              vertical: WmSpacing.xs,
+            ),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final entry in const [
+                    ('all', 'All'),
+                    ('paid', 'Paid'),
+                    ('pending', 'Pending'),
+                    ('failed', 'Failed'),
+                  ]) ...[
+                    ChoiceChip(
+                      label: Text(entry.$2),
+                      selected: _filter == entry.$1,
+                      onSelected: (_) => setState(() => _filter = entry.$1),
+                    ),
+                    const SizedBox(width: WmSpacing.xs),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              itemExtent: 72,
+              padding: const EdgeInsets.all(WmSpacing.screenPadding),
+              itemCount: filtered.length,
+              itemBuilder: (context, index) {
+                final item = filtered[index];
+                final kind = switch (item.status) {
+                  'pending' => WmStatusType.pending,
+                  'failed' => WmStatusType.failed,
+                  'cancelled' => WmStatusType.cancelled,
+                  _ => WmStatusType.paidOrActive,
+                };
+                final statusLabel = switch (item.status) {
+                  'pending' => 'Pending',
+                  'failed' => 'Failed',
+                  'cancelled' => 'Cancelled',
+                  _ => 'Paid',
+                };
+                return WmListRow(
+                  title: item.title,
+                  subtitle: item.timestamp,
+                  leadingIcon: Icons.receipt_long_outlined,
+                  onTap: () {},
+                  trailing: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        widget.hideBalance
+                            ? '••••'
+                            : WmFormatters.formatCurrency(
+                          item.amount,
+                          currency: item.currency,
+                        ),
+                        style: WmTypography.body.copyWith(
+                          color: c.textPrimary,
+                          fontWeight: FontWeight.w500,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      WmStatusChip(label: statusLabel, status: kind),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+

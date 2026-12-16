@@ -26,7 +26,6 @@ class WmColors extends ThemeExtension<WmColors> {
     required this.error,
   });
 
-  // Light palette (>= 7:1 contrast on #0E6B38 primary, >= 4.5:1 across all text pairs)
   static const light = WmColors(
     primary: Color(0xFF0E6B38),
     primaryPressed: Color(0xFF094B27),
@@ -40,7 +39,6 @@ class WmColors extends ThemeExtension<WmColors> {
     error: Color(0xFFB42318),
   );
 
-  // Dark palette (WCAG AA compliant on dark surfaces)
   static const dark = WmColors(
     primary: Color(0xFF34D37D),
     primaryPressed: Color(0xFF21B465),
@@ -126,9 +124,11 @@ class WmMotion {
 
 class WmTypography {
   static const String fontFamily = 'Poppins';
+  static const String fontPackage = 'wm_ui';
 
   static const TextStyle display = TextStyle(
     fontFamily: fontFamily,
+    package: fontPackage,
     fontSize: 32,
     height: 40 / 32,
     fontWeight: FontWeight.w600,
@@ -137,6 +137,7 @@ class WmTypography {
 
   static const TextStyle title = TextStyle(
     fontFamily: fontFamily,
+    package: fontPackage,
     fontSize: 22,
     height: 28 / 22,
     fontWeight: FontWeight.w600,
@@ -144,6 +145,7 @@ class WmTypography {
 
   static const TextStyle heading = TextStyle(
     fontFamily: fontFamily,
+    package: fontPackage,
     fontSize: 17,
     height: 24 / 17,
     fontWeight: FontWeight.w500,
@@ -151,6 +153,7 @@ class WmTypography {
 
   static const TextStyle body = TextStyle(
     fontFamily: fontFamily,
+    package: fontPackage,
     fontSize: 15,
     height: 22 / 15,
     fontWeight: FontWeight.w400,
@@ -158,6 +161,7 @@ class WmTypography {
 
   static const TextStyle caption = TextStyle(
     fontFamily: fontFamily,
+    package: fontPackage,
     fontSize: 13,
     height: 18 / 13,
     fontWeight: FontWeight.w400,
@@ -165,6 +169,7 @@ class WmTypography {
 
   static const TextStyle button = TextStyle(
     fontFamily: fontFamily,
+    package: fontPackage,
     fontSize: 15,
     height: 20 / 15,
     fontWeight: FontWeight.w600,
