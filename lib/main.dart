@@ -1,121 +1,310 @@
+import 'dart:io' show Platform;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wm_ui/wm_ui.dart';
+import 'data/seed_repository.dart';
+import 'domain/models.dart';
+import 'features/card/card_wallet_flow.dart';
+import 'features/dashboard/dashboard_screen.dart';
+import 'features/gallery/gallery_screen.dart';
+import 'features/identity/identity_flow.dart';
+import 'features/settings/settings_screen.dart';
+import 'services/secure_kyc_storage.dart';
 
 void main() {
-  runApp(const MyApp());
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const WiremitApp());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class WiremitApp extends StatefulWidget {
+  const WiremitApp({super.key});
 
-  // This widget is the root of your application.
+  @override
+  State<WiremitApp> createState() => _WiremitAppState();
+}
+
+class _WiremitAppState extends State<WiremitApp> with WidgetsBindingObserver {
+  static const _prefTheme = 'wm_theme_mode';
+  static const _prefHideBal = 'wm_hide_balance';
+
+  final WiremitRepository _repo = AssetSeedRepository();
+  final DebugFlags _flags = DebugFlags();
+  final CardWalletController _walletController = CardWalletController();
+  final SecureKycStorage _kycVault = SecureKycStorage();
+  final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
+
+  ThemeMode _themeMode = ThemeMode.system;
+  bool _hideBalance = false;
+  bool _loading = true;
+  String? _error;
+  DashboardSnapshot? _snapshot;
+  bool _backgroundObscured = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _bootstrap();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _walletController.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final hidden = state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden;
+    if (hidden) {
+      _walletController.hideDetails();
+    }
+    if (mounted && _backgroundObscured != hidden) {
+      setState(() => _backgroundObscured = hidden);
+    }
+  }
+
+  Future<void> _bootstrap() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedTheme = prefs.getString(_prefTheme);
+    final savedHide = prefs.getBool(_prefHideBal) ?? false;
+    setState(() {
+      _hideBalance = savedHide;
+      if (savedTheme == 'light') _themeMode = ThemeMode.light;
+      if (savedTheme == 'dark') _themeMode = ThemeMode.dark;
+    });
+    await _loadDashboard();
+  }
+
+  Future<void> _loadDashboard() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final priorKyc = _snapshot?.customer.kycStatus;
+      final priorCard = _snapshot?.card;
+      final data = await _repo.loadDashboard(simulateError: _flags.forceDashboardError);
+      setState(() {
+        _snapshot = DashboardSnapshot(
+          customer: data.customer.copyWith(kycStatus: priorKyc),
+          currency: data.currency,
+          balance: data.balance,
+          updatedLabel: data.updatedLabel,
+          card: priorCard ?? data.card,
+          activities: data.activities,
+        );
+        _loading = false;
+      });
+    } catch (e) {
+      setState(() {
+        _error = e.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _setThemeMode(ThemeMode mode) async {
+    setState(() => _themeMode = mode);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefTheme, mode.name);
+  }
+
+  Future<void> _toggleHideBalance() async {
+    final next = !_hideBalance;
+    setState(() => _hideBalance = next);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_prefHideBal, next);
+  }
+
+  void _openCardFlow() {
+    final snap = _snapshot;
+    if (snap == null) return;
+    _navKey.currentState?.push(
+      MaterialPageRoute(
+        builder: (_) => CardDetailsScreen(
+          card: snap.card,
+          holderName: snap.customer.fullName,
+          controller: _walletController,
+          onUpdateCard: (updated) {
+            setState(() {
+              _snapshot = DashboardSnapshot(
+                customer: snap.customer,
+                currency: snap.currency,
+                balance: snap.balance,
+                updatedLabel: snap.updatedLabel,
+                card: updated,
+                activities: snap.activities,
+              );
+            });
+          },
+          onStartAddToWallet: _openWalletConfirm,
+        ),
+      ),
+    );
+  }
+
+  void _openWalletConfirm() {
+    final snap = _snapshot;
+    if (snap == null) return;
+    final walletName = (!kIsWeb && Platform.isIOS)
+        ? 'Apple Wallet'
+        : 'Google Wallet';
+    _navKey.currentState?.push(
+      MaterialPageRoute(
+        builder: (_) => WalletConfirmScreen(
+          card: snap.card,
+          holderName: snap.customer.fullName,
+          phoneMasked: snap.customer.phoneMasked,
+          forceIneligible: _flags.forceCardIneligible,
+          controller: _walletController,
+          onAddedSuccess: () {
+            final addedCard = snap.card.copyWith(
+              inWallet: true,
+              walletLabel: walletName,
+            );
+            setState(() {
+              _snapshot = DashboardSnapshot(
+                customer: snap.customer,
+                currency: snap.currency,
+                balance: snap.balance,
+                updatedLabel: snap.updatedLabel,
+                card: addedCard,
+                activities: snap.activities,
+              );
+            });
+            _navKey.currentState?.pushReplacement(
+              MaterialPageRoute(
+                builder: (_) => CardAddedScreen(
+                  card: addedCard,
+                  walletName: walletName,
+                  onDone: () => _navKey.currentState?.popUntil((r) => r.isFirst),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  void _openIdentityFlow() {
+    final snap = _snapshot;
+    if (snap == null) return;
+    _navKey.currentState?.push(
+      MaterialPageRoute(
+        builder: (_) => IdentityDocumentScreen(
+          vault: _kycVault,
+          onNext: (docType, _) {
+            _navKey.currentState?.push(
+              MaterialPageRoute(
+                builder: (_) => LivenessCheckScreen(
+                  forceFailure: _flags.forceLivenessFailure,
+                  vault: _kycVault,
+                  onPassed: (_) {
+                    _navKey.currentState?.push(
+                      MaterialPageRoute(
+                        builder: (_) => IdentityReviewScreen(
+                          docType: docType,
+                          onRetakeDoc: () => _navKey.currentState?.pop(),
+                          onRetakeSelfie: () => _navKey.currentState?.pop(),
+                          onSubmit: () async {
+                            await _kycVault.wipeAll();
+                            setState(() {
+                              _snapshot = DashboardSnapshot(
+                                customer: snap.customer.copyWith(
+                                  kycStatus: KycVerificationStatus.inReview,
+                                ),
+                                currency: snap.currency,
+                                balance: snap.balance,
+                                updatedLabel: snap.updatedLabel,
+                                card: snap.card,
+                                activities: snap.activities,
+                              );
+                            });
+                            _navKey.currentState?.popUntil((r) => r.isFirst);
+                          },
+                        ),
+                      ),
+                    );
+                  },
+                  onFailed: () {
+                    _navKey.currentState?.pushReplacement(
+                      MaterialPageRoute(
+                        builder: (_) => LivenessFailedScreen(
+                          onRetry: () {
+                            _navKey.currentState?.pop();
+                            _openIdentityFlow();
+                          },
+                          onBack: () async {
+                            await _kycVault.wipeAll();
+                            _navKey.currentState?.popUntil((r) => r.isFirst);
+                          },
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
-      ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
-    );
-  }
-}
-
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
-
-  @override
-  State<MyHomePage> createState() => _MyHomePageState();
-}
-
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
-
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
+      navigatorKey: _navKey,
+      title: 'Wiremit',
+      theme: buildWmTheme(Brightness.light),
+      darkTheme: buildWmTheme(Brightness.dark),
+      themeMode: _themeMode,
+      builder: (context, child) {
+        return Stack(
           children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
+            child ?? const SizedBox.shrink(),
+            if (_backgroundObscured)
+              Positioned.fill(
+                child: ColoredBox(
+                  color: Theme.of(context).scaffoldBackgroundColor,
+                  child: const Center(child: Icon(Icons.lock_outline, size: 48)),
+                ),
+              ),
           ],
+        );
+      },
+      home: DashboardScreen(
+        loading: _loading,
+        error: _error,
+        snapshot: _snapshot,
+        hideBalance: _hideBalance,
+        onRefresh: _loadDashboard,
+        onToggleHideBalance: _toggleHideBalance,
+        onStartKyc: _openIdentityFlow,
+        onOpenCard: _openCardFlow,
+        onOpenGallery: () => _navKey.currentState?.push(
+          MaterialPageRoute(
+            builder: (_) => ComponentGalleryScreen(
+              themeMode: _themeMode,
+              onThemeModeChanged: _setThemeMode,
+            ),
+          ),
         ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+        onOpenSettings: () => _navKey.currentState?.push(
+          MaterialPageRoute(
+            builder: (_) => SettingsDebugScreen(
+              themeMode: _themeMode,
+              onThemeModeChanged: _setThemeMode,
+              flags: _flags,
+            ),
+          ),
+        ),
       ),
     );
   }

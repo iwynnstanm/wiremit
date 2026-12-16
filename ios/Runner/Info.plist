@@ -26,6 +26,10 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Wiremit uses your camera to scan your identity document and complete your liveness check.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Wiremit accesses your photo library if you choose an existing document image to upload.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
