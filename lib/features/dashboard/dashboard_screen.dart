@@ -5,15 +5,11 @@ import 'package:wm_ui/wm_ui.dart';
 import '../../core/formatters.dart';
 import '../../domain/models.dart';
 
-enum DashboardNavTab { home, cards, activity, profile }
-
 class DashboardScreen extends StatelessWidget {
   final bool loading;
   final String? error;
   final DashboardSnapshot? snapshot;
   final bool hideBalance;
-  final DashboardNavTab activeTab;
-  final ValueChanged<DashboardNavTab> onSelectTab;
   final VoidCallback onRefresh;
   final VoidCallback onToggleHideBalance;
   final VoidCallback onStartKyc;
@@ -28,8 +24,6 @@ class DashboardScreen extends StatelessWidget {
     required this.error,
     required this.snapshot,
     required this.hideBalance,
-    this.activeTab = DashboardNavTab.home,
-    this.onSelectTab = _noopTab,
     required this.onRefresh,
     required this.onToggleHideBalance,
     required this.onStartKyc,
@@ -38,8 +32,6 @@ class DashboardScreen extends StatelessWidget {
     required this.onOpenGallery,
     required this.onOpenSettings,
   });
-
-  static void _noopTab(DashboardNavTab _) {}
 
   String _timeGreeting(DateTime now) {
     final hour = now.hour;
@@ -60,6 +52,7 @@ class DashboardScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: false,
         title: const Text('Dashboard', style: WmTypography.heading),
         actions: [
           IconButton(
@@ -252,14 +245,19 @@ class DashboardScreen extends StatelessWidget {
                         leadingIcon: Icons.credit_card_outlined,
                         onTap: onOpenCard,
                         trailing: WmStatusChip(
-                          label: snap.card.inWallet
+                          label: snap.card.frozen
+                              ? 'Frozen'
+                              : (snap.card.inWallet
                               ? (snap.card.walletLabel ?? _defaultInWalletLabel())
-                              : 'Not in wallet',
-                          status: snap.card.inWallet
+                              : 'Not in wallet'),
+                          status: snap.card.frozen
+                              ? WmStatusType.cancelled
+                              : (snap.card.inWallet
                               ? WmStatusType.paidOrActive
-                              : WmStatusType.pending,
+                              : WmStatusType.pending),
                         ),
                       ),
+
                       const SizedBox(height: WmSpacing.lg),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -335,35 +333,6 @@ class DashboardScreen extends StatelessWidget {
               ),
           ],
         ),
-      ),
-      bottomNavigationBar: NavigationBar(
-        key: const Key('dashboard_bottom_nav'),
-        selectedIndex: activeTab.index,
-        backgroundColor: c.surface,
-        indicatorColor: c.primary.withValues(alpha: 0.14),
-        onDestinationSelected: (idx) => onSelectTab(DashboardNavTab.values[idx]),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home),
-            label: 'Home',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.credit_card_outlined),
-            selectedIcon: Icon(Icons.credit_card),
-            label: 'Cards',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            selectedIcon: Icon(Icons.receipt_long),
-            label: 'Activity',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: 'Profile',
-          ),
-        ],
       ),
     );
   }

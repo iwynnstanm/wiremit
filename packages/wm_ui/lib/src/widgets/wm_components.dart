@@ -108,7 +108,7 @@ class WmButton extends StatelessWidget {
 /// Platform-aware Wallet button adhering to Apple Wallet & Google Wallet guidelines
 class WmWalletButton extends StatelessWidget {
   final VoidCallback? onPressed;
-  final bool? forceAppleStyle; // Exposed for Component Gallery testing
+  final bool? forceAppleStyle; // Exposed for Component gallery testing
 
   const WmWalletButton({
     super.key,
@@ -137,7 +137,9 @@ class WmWalletButton extends StatelessWidget {
             backgroundColor: Colors.black,
             foregroundColor: Colors.white,
             elevation: 0,
-            side: const BorderSide(color: Color(0xFF3A3A3C), width: 1),
+            side: _isApple
+                ? BorderSide.none
+                : const BorderSide(color: Color(0xFF3A3A3C), width: 1),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(_isApple ? 12 : WmRadius.pill),
             ),
@@ -261,12 +263,13 @@ class WmCardTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(WmSpacing.lg),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [c.primary, c.primaryPressed],
+        gradient: const LinearGradient(
+          colors: [Color(0xFF111815), Color(0xFF1C2B24)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(WmRadius.card),
+        border: Border.all(color: c.primary.withValues(alpha: 0.45)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -274,9 +277,23 @@ class WmCardTile extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Wiremit Visa',
-                style: WmTypography.heading.copyWith(color: Colors.white),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: c.primary,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: WmSpacing.xs),
+                  Text(
+                    'Wiremit Visa',
+                    style: WmTypography.heading.copyWith(color: Colors.white),
+                  ),
+                ],
               ),
               if (trailingBadge != null) trailingBadge!,
             ],
@@ -295,15 +312,18 @@ class WmCardTile extends StatelessWidget {
             children: [
               Flexible(
                 child: Text(
-                  cardHolder,
-                  style: WmTypography.body.copyWith(color: Colors.white.withValues(alpha: 0.9)),
+                  cardHolder.toUpperCase(),
+                  style: WmTypography.body.copyWith(
+                    color: Colors.white.withValues(alpha: 0.92),
+                    letterSpacing: 0.6,
+                  ),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
               Text(
                 revealed && cvv != null ? 'EXP $expiry  •  CVV $cvv' : 'EXP $expiry',
                 style: WmTypography.caption.copyWith(
-                  color: Colors.white.withValues(alpha: 0.9),
+                  color: Colors.white.withValues(alpha: 0.85),
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),

@@ -15,6 +15,7 @@ class CardWalletController extends ChangeNotifier {
   int _otpAttempts = 0;
   String? _otpError;
   String? _failureReason;
+  String? _authError;
   bool _processing = false;
 
   CardWalletController({LocalAuthentication? auth})
@@ -24,20 +25,30 @@ class CardWalletController extends ChangeNotifier {
   int get secondsLeft => _secondsLeft;
   String? get otpError => _otpError;
   String? get failureReason => _failureReason;
+  String? get authError => _authError;
   bool get processing => _processing;
 
   Future<bool> revealWithAuth({bool skipPromptInTest = false}) async {
+    _authError = null;
     var ok = skipPromptInTest;
     if (!ok) {
       try {
         ok = await _auth.authenticate(
           localizedReason: 'Confirm your identity to view card details',
+          options: const AuthenticationOptions(
+            biometricOnly: false,
+            stickyAuth: true,
+          ),
         );
       } catch (_) {
         ok = false;
       }
     }
-    if (!ok) return false;
+    if (!ok) {
+      _authError = 'Authentication failed or was cancelled.';
+      notifyListeners();
+      return false;
+    }
 
     _revealed = true;
     _secondsLeft = 30;
@@ -57,9 +68,14 @@ class CardWalletController extends ChangeNotifier {
 
   void hideDetails() {
     _timer?.cancel();
+    _timer = null;
+    final hadState = _revealed || _secondsLeft != 0 || _authError != null;
     _revealed = false;
     _secondsLeft = 0;
-    notifyListeners();
+    _authError = null;
+    if (hadState) {
+      notifyListeners();
+    }
   }
 
   void resetOtp() {
@@ -120,6 +136,7 @@ class CardDetailsScreen extends StatelessWidget {
   final CardWalletController controller;
   final ValueChanged<WiremitCardModel> onUpdateCard;
   final VoidCallback onStartAddToWallet;
+  final bool allowTestAuthBypass;
 
   const CardDetailsScreen({
     super.key,
@@ -128,20 +145,25 @@ class CardDetailsScreen extends StatelessWidget {
     required this.controller,
     required this.onUpdateCard,
     required this.onStartAddToWallet,
+    this.allowTestAuthBypass = false,
   });
+
+  String _defaultInWalletLabel() {
+    if (!kIsWeb && Platform.isIOS) return 'In Apple Wallet';
+    return 'In Google Wallet';
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = context.wmColors;
-    final platformWalletText = (!kIsWeb && Platform.isIOS)
-        ? 'Add to Apple Wallet'
-        : 'Add to Google Wallet';
 
     return AnimatedBuilder(
       animation: controller,
       builder: (context, _) {
         return Scaffold(
-          appBar: AppBar(title: const Text('Your card', style: WmTypography.heading)),
+          appBar: AppBar(
+            title: const Text('Your card', style: WmTypography.heading),
+          ),
           body: SingleChildScrollView(
             padding: const EdgeInsets.all(WmSpacing.screenPadding),
             child: Column(
@@ -150,22 +172,29 @@ class CardDetailsScreen extends StatelessWidget {
                 WmCardTile(
                   maskedNumber: card.maskedPan,
                   fullNumber: card.fullPan,
-                  cardHolder: holderName,
+                  cardHolder: holderName.toUpperCase(),
                   expiry: card.expiry,
                   cvv: card.cvv,
                   revealed: controller.revealed,
-                  trailingBadge: WmStatusChip(
-                    label: card.inWallet
-                        ? (card.walletLabel ?? 'In wallet')
-                        : card.status,
-                    status: WmStatusType.paidOrActive,
-                  ),
+                  trailingBadge: card.frozen
+                      ? const WmStatusChip(
+                    label: 'Frozen',
+                    status: WmStatusType.cancelled,
+                  )
+                      : null,
                 ),
                 if (controller.revealed) ...[
                   const SizedBox(height: WmSpacing.xs),
                   Text(
                     'Details auto-hide in ${controller.secondsLeft}s',
                     style: WmTypography.caption.copyWith(color: c.warning),
+                  ),
+                ],
+                if (controller.authError != null) ...[
+                  const SizedBox(height: WmSpacing.xs),
+                  Text(
+                    controller.authError!,
+                    style: WmTypography.caption.copyWith(color: c.error),
                   ),
                 ],
                 const SizedBox(height: WmSpacing.lg),
@@ -189,7 +218,9 @@ class CardDetailsScreen extends StatelessWidget {
                           if (controller.revealed) {
                             controller.hideDetails();
                           } else {
-                            controller.revealWithAuth(skipPromptInTest: true);
+                            controller.revealWithAuth(
+                              skipPromptInTest: allowTestAuthBypass,
+                            );
                           }
                         },
                       ),
@@ -197,14 +228,9 @@ class CardDetailsScreen extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: WmSpacing.md),
-                if (!card.inWallet) ...[
-                  WmWalletButton(onPressed: onStartAddToWallet),
-                  const SizedBox(height: WmSpacing.xxs),
-                  Text(
-                    'Platform option: $platformWalletText',
-                    style: WmTypography.caption.copyWith(color: c.textSecondary),
-                  ),
-                ] else
+                if (!card.inWallet)
+                  WmWalletButton(onPressed: onStartAddToWallet)
+                else
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(WmSpacing.md),
@@ -214,7 +240,7 @@ class CardDetailsScreen extends StatelessWidget {
                       border: Border.all(color: c.border),
                     ),
                     child: Text(
-                      'Added to ${card.walletLabel ?? 'Wallet'}',
+                      card.walletLabel ?? _defaultInWalletLabel(),
                       style: WmTypography.body.copyWith(color: c.success),
                     ),
                   ),
@@ -298,16 +324,15 @@ class _WalletConfirmScreenState extends State<WalletConfirmScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.wmColors;
-    final walletName = (!kIsWeb && Platform.isIOS)
-        ? 'Apple Wallet'
-        : 'Google Wallet';
+    final walletName = (!kIsWeb && Platform.isIOS) ? 'Apple Wallet' : 'Google Wallet';
+
 
     return AnimatedBuilder(
       animation: widget.controller,
       builder: (context, _) {
         if (widget.controller.failureReason != null) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Wallet provisioning', style: WmTypography.heading)),
+            appBar: AppBar(title: const Text('Wallet provisioning', style: WmTypography.heading,),),
             body: Padding(
               padding: const EdgeInsets.all(WmSpacing.screenPadding),
               child: Column(
@@ -337,7 +362,9 @@ class _WalletConfirmScreenState extends State<WalletConfirmScreen> {
         }
 
         return Scaffold(
-          appBar: AppBar(title: Text('Add to $walletName', style: WmTypography.heading)),
+          appBar: AppBar(
+            title: Text('Add to $walletName', style: WmTypography.heading),
+          ),
           body: Padding(
             padding: const EdgeInsets.all(WmSpacing.screenPadding),
             child: Column(
@@ -345,7 +372,8 @@ class _WalletConfirmScreenState extends State<WalletConfirmScreen> {
               children: [
                 WmListRow(
                   title: '${widget.card.brand} ${widget.card.maskedPan}',
-                  subtitle: '${widget.holderName} • Expires ${widget.card.expiry}',
+                  subtitle:
+                  '${widget.holderName.toUpperCase()} • Expires ${widget.card.expiry}',
                   leadingIcon: Icons.credit_card_outlined,
                 ),
                 const SizedBox(height: WmSpacing.lg),
@@ -430,7 +458,7 @@ class CardAddedScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.wmColors;
     return Scaffold(
-      appBar: AppBar(title: const Text('Card added', style: WmTypography.heading)),
+      appBar: AppBar(title: const Text('Card added', style: WmTypography.heading),),
       body: Padding(
         padding: const EdgeInsets.all(WmSpacing.screenPadding),
         child: Column(

@@ -3,13 +3,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wm_ui/wm_ui.dart';
-import 'core/formatters.dart';
 import 'data/seed_repository.dart';
 import 'domain/models.dart';
+import 'features/activity/activity_screen.dart';
 import 'features/card/card_wallet_flow.dart';
 import 'features/dashboard/dashboard_screen.dart';
 import 'features/gallery/gallery_screen.dart';
 import 'features/identity/identity_flow.dart';
+import 'features/profile/profile_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'services/secure_kyc_storage.dart';
 
@@ -35,6 +36,7 @@ class _WiremitAppState extends State<WiremitApp> with WidgetsBindingObserver {
   final SecureKycStorage _kycVault = SecureKycStorage();
   final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
 
+  int _tabIndex = 0;
   ThemeMode _themeMode = ThemeMode.system;
   bool _hideBalance = false;
   bool _loading = true;
@@ -123,90 +125,19 @@ class _WiremitAppState extends State<WiremitApp> with WidgetsBindingObserver {
     await prefs.setBool(_prefHideBal, next);
   }
 
-  void _openSeeAllActivity() {
+  void _updateCard(WiremitCardModel updated) {
     final snap = _snapshot;
     if (snap == null) return;
-    _navKey.currentState?.push(
-      MaterialPageRoute(
-        builder: (_) => Scaffold(
-          appBar: AppBar(
-            title: const Text('All activity', style: WmTypography.heading),
-          ),
-          body: ListView.builder(
-            itemExtent: 72,
-            padding: const EdgeInsets.all(WmSpacing.screenPadding),
-            itemCount: snap.activities.length,
-            itemBuilder: (context, index) {
-              final item = snap.activities[index];
-              final kind = switch (item.status) {
-                'pending' => WmStatusType.pending,
-                'failed' => WmStatusType.failed,
-                'cancelled' => WmStatusType.cancelled,
-                _ => WmStatusType.paidOrActive,
-              };
-              final statusLabel = switch (item.status) {
-                'pending' => 'Pending',
-                'failed' => 'Failed',
-                'cancelled' => 'Cancelled',
-                _ => 'Paid',
-              };
-              return WmListRow(
-                title: item.title,
-                subtitle: item.timestamp,
-                leadingIcon: Icons.receipt_long_outlined,
-                onTap: () {},
-                trailing: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      _hideBalance
-                          ? '••••'
-                          : WmFormatters.formatCurrency(
-                        item.amount,
-                        currency: item.currency,
-                      ),
-                      style: WmTypography.body.copyWith(
-                        fontWeight: FontWeight.w500,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    WmStatusChip(label: statusLabel, status: kind),
-                  ],
-                ),
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _openCardFlow() {
-    final snap = _snapshot;
-    if (snap == null) return;
-    _navKey.currentState?.push(
-      MaterialPageRoute(
-        builder: (_) => CardDetailsScreen(
-          card: snap.card,
-          holderName: snap.customer.fullName,
-          controller: _walletController,
-          onUpdateCard: (updated) {
-            setState(() {
-              _snapshot = DashboardSnapshot(
-                customer: snap.customer,
-                currency: snap.currency,
-                balance: snap.balance,
-                updatedLabel: snap.updatedLabel,
-                card: updated,
-                activities: snap.activities,
-              );
-            });
-          },
-          onStartAddToWallet: _openWalletConfirm,
-        ),
-      ),
-    );
+    setState(() {
+      _snapshot = DashboardSnapshot(
+        customer: snap.customer,
+        currency: snap.currency,
+        balance: snap.balance,
+        updatedLabel: snap.updatedLabel,
+        card: updated,
+        activities: snap.activities,
+      );
+    });
   }
 
   void _openWalletConfirm() {
@@ -231,16 +162,7 @@ class _WiremitAppState extends State<WiremitApp> with WidgetsBindingObserver {
               inWallet: true,
               walletLabel: chipLabel,
             );
-            setState(() {
-              _snapshot = DashboardSnapshot(
-                customer: snap.customer,
-                currency: snap.currency,
-                balance: snap.balance,
-                updatedLabel: snap.updatedLabel,
-                card: addedCard,
-                activities: snap.activities,
-              );
-            });
+            _updateCard(addedCard);
             _navKey.currentState?.pushReplacement(
               MaterialPageRoute(
                 builder: (_) => CardAddedScreen(
@@ -321,6 +243,124 @@ class _WiremitAppState extends State<WiremitApp> with WidgetsBindingObserver {
     );
   }
 
+  void _openGallery() {
+    _navKey.currentState?.push(
+      MaterialPageRoute(
+        builder: (_) => ComponentGalleryScreen(
+          themeMode: _themeMode,
+          onThemeModeChanged: _setThemeMode,
+        ),
+      ),
+    );
+  }
+
+  void _openSettings() {
+    _navKey.currentState?.push(
+      MaterialPageRoute(
+        builder: (_) => SettingsDebugScreen(
+          themeMode: _themeMode,
+          onThemeModeChanged: _setThemeMode,
+          flags: _flags,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildShell(BuildContext context) {
+    final c = context.wmColors;
+    final snap = _snapshot;
+
+    final homeScreen = DashboardScreen(
+      loading: _loading,
+      error: _error,
+      snapshot: snap,
+      hideBalance: _hideBalance,
+      onRefresh: _loadDashboard,
+      onToggleHideBalance: _toggleHideBalance,
+      onStartKyc: _openIdentityFlow,
+      onOpenCard: () => setState(() => _tabIndex = 1),
+      onSeeAllActivity: () => setState(() => _tabIndex = 2),
+      onOpenGallery: _openGallery,
+      onOpenSettings: _openSettings,
+    );
+
+    final cardsScreen = snap == null
+        ? homeScreen
+        : CardDetailsScreen(
+      card: snap.card,
+      holderName: snap.customer.fullName,
+      controller: _walletController,
+      onUpdateCard: _updateCard,
+      onStartAddToWallet: _openWalletConfirm,
+    );
+
+    final activityScreen = snap == null
+        ? homeScreen
+        : ActivityScreen(
+      activities: snap.activities,
+      hideBalance: _hideBalance,
+      onRefresh: _loadDashboard,
+    );
+
+    final profileScreen = snap == null
+        ? homeScreen
+        : ProfileScreen(
+      customer: snap.customer,
+      currency: snap.currency,
+      hideBalance: _hideBalance,
+      onToggleHideBalance: _toggleHideBalance,
+      onStartKyc: _openIdentityFlow,
+      onOpenSettings: _openSettings,
+      onOpenGallery: _openGallery,
+    );
+
+    return Scaffold(
+      body: IndexedStack(
+        index: _tabIndex,
+        children: [
+          homeScreen,
+          cardsScreen,
+          activityScreen,
+          profileScreen,
+        ],
+      ),
+      bottomNavigationBar: NavigationBar(
+        key: const Key('main_bottom_nav'),
+        selectedIndex: _tabIndex,
+        backgroundColor: c.surface,
+        indicatorColor: c.primary.withValues(alpha: 0.14),
+        onDestinationSelected: (idx) {
+          if (idx != 1) {
+            _walletController.hideDetails();
+          }
+          setState(() => _tabIndex = idx);
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.credit_card_outlined),
+            selectedIcon: Icon(Icons.credit_card),
+            label: 'Cards',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            selectedIcon: Icon(Icons.receipt_long),
+            label: 'Activity',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person),
+            label: 'Profile',
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -343,144 +383,7 @@ class _WiremitAppState extends State<WiremitApp> with WidgetsBindingObserver {
           ],
         );
       },
-      home: DashboardScreen(
-        loading: _loading,
-        error: _error,
-        snapshot: _snapshot,
-        hideBalance: _hideBalance,
-        onRefresh: _loadDashboard,
-        onToggleHideBalance: _toggleHideBalance,
-        onStartKyc: _openIdentityFlow,
-        onOpenCard: _openCardFlow,
-        onSeeAllActivity: _openSeeAllActivity,
-        onOpenGallery: () => _navKey.currentState?.push(
-          MaterialPageRoute(
-            builder: (_) => ComponentGalleryScreen(
-              themeMode: _themeMode,
-              onThemeModeChanged: _setThemeMode,
-            ),
-          ),
-        ),
-        onOpenSettings: () => _navKey.currentState?.push(
-          MaterialPageRoute(
-            builder: (_) => SettingsDebugScreen(
-              themeMode: _themeMode,
-              onThemeModeChanged: _setThemeMode,
-              flags: _flags,
-            ),
-          ),
-        ),
-      ),
+      home: Builder(builder: _buildShell),
     );
   }
 }
-
-class _AllActivityScreen extends StatefulWidget {
-  final List<ActivityItem> activities;
-  final bool hideBalance;
-
-  const _AllActivityScreen({
-    required this.activities,
-    required this.hideBalance,
-  });
-
-  @override
-  State<_AllActivityScreen> createState() => _AllActivityScreenState();
-}
-
-class _AllActivityScreenState extends State<_AllActivityScreen> {
-  String _filter = 'all';
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.wmColors;
-    final filtered = _filter == 'all'
-        ? widget.activities
-        : widget.activities.where((a) => a.status == _filter).toList();
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('All activity', style: WmTypography.heading),
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: WmSpacing.screenPadding,
-              vertical: WmSpacing.xs,
-            ),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final entry in const [
-                    ('all', 'All'),
-                    ('paid', 'Paid'),
-                    ('pending', 'Pending'),
-                    ('failed', 'Failed'),
-                  ]) ...[
-                    ChoiceChip(
-                      label: Text(entry.$2),
-                      selected: _filter == entry.$1,
-                      onSelected: (_) => setState(() => _filter = entry.$1),
-                    ),
-                    const SizedBox(width: WmSpacing.xs),
-                  ],
-                ],
-              ),
-            ),
-          ),
-          Expanded(
-            child: ListView.builder(
-              itemExtent: 72,
-              padding: const EdgeInsets.all(WmSpacing.screenPadding),
-              itemCount: filtered.length,
-              itemBuilder: (context, index) {
-                final item = filtered[index];
-                final kind = switch (item.status) {
-                  'pending' => WmStatusType.pending,
-                  'failed' => WmStatusType.failed,
-                  'cancelled' => WmStatusType.cancelled,
-                  _ => WmStatusType.paidOrActive,
-                };
-                final statusLabel = switch (item.status) {
-                  'pending' => 'Pending',
-                  'failed' => 'Failed',
-                  'cancelled' => 'Cancelled',
-                  _ => 'Paid',
-                };
-                return WmListRow(
-                  title: item.title,
-                  subtitle: item.timestamp,
-                  leadingIcon: Icons.receipt_long_outlined,
-                  onTap: () {},
-                  trailing: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        widget.hideBalance
-                            ? '••••'
-                            : WmFormatters.formatCurrency(
-                          item.amount,
-                          currency: item.currency,
-                        ),
-                        style: WmTypography.body.copyWith(
-                          color: c.textPrimary,
-                          fontWeight: FontWeight.w500,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      WmStatusChip(label: statusLabel, status: kind),
-                    ],
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
